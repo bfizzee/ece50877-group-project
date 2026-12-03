@@ -1,0 +1,32 @@
+rules:
+  - id: python-non-crypto-random
+    languages: [python]
+    severity: WARNING
+    message: Non-cryptographic generator. Check whether it feeds a key or seed.
+    pattern-either:
+      - pattern: random.random(...)
+      - pattern: random.randint(...)
+      - pattern: random.randrange(...)
+      - pattern: random.getrandbits(...)
+      - pattern: random.randbytes(...)
+      - pattern: random.choice(...)
+      - pattern: random.choices(...)
+      - pattern: random.sample(...)
+      - pattern: random.shuffle(...)
+      - pattern: random.uniform(...)
+      - pattern: random.seed(...)
+      - pattern: random.Random(...)
+      - pattern: numpy.random.bytes(...)
+      - pattern: numpy.random.randint(...)
+      - pattern: numpy.random.seed(...)
+      - pattern: numpy.random.default_rng(...)
+      - pattern: numpy.random.RandomState(...)
+  - id: python-time-or-pid-hashed
+    languages: [python]
+    severity: WARNING
+    message: Hash of time or process ID. Check whether it is used as a key or seed.
+    patterns:
+      - pattern-either:
+          - pattern: hashlib.$H(<... time.time() ...>)
+          - pattern: hashlib.$H(<... time.time_ns() ...>)
+          - pattern: hashlib.$H(<... os.getpid() ...>)
