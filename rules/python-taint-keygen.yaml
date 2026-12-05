@@ -1,0 +1,36 @@
+rules:
+  - id: python-weak-entropy-to-key
+    mode: taint
+    languages: [python]
+    severity: ERROR
+    message: Weak randomness or a clock/PID value flows into key or seed material.
+    pattern-sources:
+      - patterns:
+          - pattern: random.$F(...)
+          - pattern-not: random.SystemRandom(...)
+      - pattern: numpy.random.$F(...)
+      - pattern: time.time()
+      - pattern: time.time_ns()
+      - pattern: datetime.datetime.now(...)
+      - pattern: datetime.datetime.utcnow(...)
+      - pattern: os.getpid()
+    pattern-sinks:
+      - patterns:
+          - pattern-inside: |
+              def $FUNC(...):
+                ...
+          - metavariable-regex:
+              metavariable: $FUNC
+              regex: (?i).*(key|seed|secret|mnemonic|entropy|priv|nonce|wallet).*
+          - pattern: return $X
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: $VAR = $X
+          - metavariable-regex:
+              metavariable: $VAR
+              regex: (?i).*(key|seed|secret|mnemonic|entropy|priv|nonce).*
+          - focus-metavariable: $X
+      - pattern: ecdsa.SigningKey.from_string(...)
+      - pattern: ecdsa.SigningKey.from_secret_exponent(...)
+      - pattern: $M.to_mnemonic(...)
+      - pattern: $C.from_entropy(...)
