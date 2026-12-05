@@ -1,0 +1,11 @@
+rules:
+- id: python-time-or-pid-hashed
+  languages:
+  - python
+  severity: ERROR
+  message: Hash of time or process ID. Check whether it is used as a key or seed.
+  patterns:
+  - pattern-either:
+    - pattern: hashlib.$H(..., <... time.time() ...>, ...)
+    - pattern: hashlib.$H(..., <... time.time_ns() ...>, ...)
+    - pattern: hashlib.$H(..., <... os.getpid() ...>, ...)

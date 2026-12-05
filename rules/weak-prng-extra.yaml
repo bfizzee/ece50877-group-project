@@ -1,0 +1,56 @@
+rules:
+  - id: python-constant-seed
+    languages: [python]
+    severity: WARNING
+    message: Fixed seed makes the output reproducible.
+    patterns:
+      - pattern-either:
+          - pattern: random.seed($S, ...)
+          - pattern: random.Random($S)
+          - pattern: numpy.random.seed($S)
+          - pattern: numpy.random.default_rng($S)
+          - pattern: numpy.random.RandomState($S)
+      - metavariable-pattern:
+          metavariable: $S
+          pattern-either:
+            - pattern-regex: ^\d+$
+            - pattern: '"..."'
+
+  - id: python-predictable-seed
+    languages: [python]
+    severity: ERROR
+    message: Time or process ID used as a PRNG seed.
+    mode: taint
+    pattern-sources:
+      - pattern: time.time()
+      - pattern: time.time_ns()
+      - pattern: os.getpid()
+      - pattern: datetime.datetime.now()
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: random.seed($S, ...)
+              - pattern: random.Random($S)
+              - pattern: numpy.random.seed($S)
+              - pattern: numpy.random.default_rng($S)
+              - pattern: numpy.random.RandomState($S)
+          - focus-metavariable: $S
+
+  - id: python-weak-random-to-crypto
+    languages: [python]
+    severity: ERROR
+    message: Non-cryptographic random value used as key material.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: random.$F(...)
+              - pattern: numpy.random.$F(...)
+          - pattern-not: random.SystemRandom(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: cryptography.hazmat.primitives.ciphers.algorithms.$ALG($K)
+              - pattern: Crypto.Cipher.$ALG.new($K, ...)
+              - pattern: hmac.new($K, ...)
+          - focus-metavariable: $K

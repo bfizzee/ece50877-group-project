@@ -1,0 +1,9 @@
+rules:
+- id: python-insecure-random-stdlib
+  languages:
+  - python
+  severity: WARNING
+  message: Non-cryptographic generator. Check whether it feeds a key or seed.
+  patterns:
+  - pattern: random.$METHOD(...)
+  - pattern-not: random.SystemRandom(...)

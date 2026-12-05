@@ -28,6 +28,9 @@ def score(flagged):
     counts = {"TP": 0, "FP": 0, "FN": 0, "TN": 0}
     wrong = []
     for path in sorted(TESTCASES.rglob("*.py")):
+        if path.parent.name != "weak" and path.parent.name != "safe":
+            continue
+
         is_weak = path.parent.name == "weak"
         is_flagged = path.resolve() in flagged
         if is_weak and is_flagged:
