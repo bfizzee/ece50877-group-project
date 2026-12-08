@@ -12,6 +12,7 @@ import fnmatch
 import html
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -141,6 +142,61 @@ def table(header, rows):
     return f'<div class="wrap"><table><tr>{head}</tr>{body}</table></div>'
  
  
+def split_version(name):
+    """'crypto-js-3.3.0' -> ('crypto-js', sort key, '3.3.0'). None if there is no version."""
+    m = re.match(r"^(.+?)[-_@ ]v?(\d+(?:\.\d+)+)(.*)$", name)
+    if not m:
+        return None
+    base, numbers, suffix = m.groups()
+    suffix = re.sub(r"\.(zip|tgz|tar\.gz|jar|whl)$", "", suffix)
+    # a suffix such as -rc1 sorts before the plain release
+    key = (tuple(int(n) for n in numbers.split(".")), suffix == "", suffix)
+    return base.lower(), key, numbers + suffix
+ 
+ 
+def compare_versions(statuses, findings):
+    """Compare each library version with the next newer one.
+ 
+    Findings are matched on (rule, file, code), not line number, because lines shift
+    between releases. Returns (summary rows, changed-finding rows).
+    """
+    groups = defaultdict(list)
+    for name in statuses:
+        parts = split_version(name)
+        if parts:
+            groups[parts[0]].append((parts[1], parts[2], name))
+ 
+    summary, changes = [], []
+    for base, versions in sorted(groups.items()):
+        versions.sort()
+        for (_, old_v, old), (_, new_v, new) in zip(versions, versions[1:]):
+            if any(statuses[n]["status"] in ("FAILED", "NO FILES") for n in (old, new)):
+                summary.append([base, old_v, new_v] + ["n/a"] * 5 + [
+                                "NOT COMPARABLE", "a version was not scanned"])
+                continue
+            count = lambda lib: Counter((f["rule"], f["file"], " ".join(f["code"].split()))
+                                        for f in findings if f["library"] == lib)
+            before, after = count(old), count(new)
+            removed, added = before - after, after - before
+            n_old, n_new = sum(before.values()), sum(after.values())
+            if n_new < n_old:
+                result = "FEWER (expected)"
+            elif n_new > n_old:
+                result = "MORE (unexpected)"
+            else:
+                result = "NONE IN EITHER" if not n_old else "SAME COUNT"
+            partial = [v for v, n in ((old_v, old), (new_v, new))
+                       if statuses[n]["status"] == "PARTIAL"]
+            note = f"partial scan: {', '.join(partial)}" if partial else ""
+            summary.append([base, old_v, new_v, n_old, n_new, sum(removed.values()),
+                            sum(added.values()), sum((before & after).values()),
+                            result, note])
+            for label, counter in (("only in older", removed), ("only in newer", added)):
+                for (rule, file, code), n in sorted(counter.items()):
+                    changes.append([base, old_v, new_v, label, rule, file, n, code])
+    return summary, changes
+ 
+ 
 def write_reports(out, libs, statuses, findings, all_rules, total_seconds):
     findings.sort(key=lambda f: (SEVERITY_ORDER.get(f["severity"], 9), f["rule"],
                                  f["library"], f["file"], f["line"]))
@@ -171,6 +227,20 @@ def write_reports(out, libs, statuses, findings, all_rules, total_seconds):
     lib_header = ["library", "status", "scan seconds", "files scanned", "findings",
                   "rules hit", "notes"]
     write_csv(out / "library_summary.csv", lib_header, by_lib)
+    version_header = ["library", "older", "newer", "older findings", "newer findings",
+                      "only in older", "only in newer", "in both", "result", "notes"]
+    change_header = ["library", "older", "newer", "change", "rule", "file", "count", "code"]
+    versions, changes = compare_versions(statuses, findings)
+    write_csv(out / "version_comparison.csv", version_header, versions)
+    write_csv(out / "version_changes.csv", change_header, changes)
+    comparable = [v for v in versions if v[8] != "NOT COMPARABLE"]
+    fewer = sum(v[8].startswith("FEWER") for v in comparable)
+    version_html = (
+        f"<p>{fewer} of {len(comparable)} comparable version pairs have fewer findings "
+        "in the newer version.</p>" + table(version_header, versions)
+        + "<details><summary>Findings that differ between versions</summary>"
+        + table(change_header, changes) + "</details>"
+    ) if versions else "<p>No library has two or more versions in this run.</p>"
     silent = sorted(all_rules - set(fired))
  
     details = []
@@ -194,6 +264,7 @@ summary{{cursor:pointer;font-weight:600;margin:6px 0}}
 <p>{datetime.now():%Y-%m-%d %H:%M} · {len(names)} libraries · {len(findings)} findings ·
 {len(fired)} rules fired · total run time {total_seconds:.1f}s</p>
 <h2>By library</h2>{table(lib_header, by_lib)}
+<h2>Older vs newer versions</h2>{version_html}
 <h2>By rule</h2>{table(["rule", "severity", "findings", "libraries hit", "which"], by_rule)}
 <h2>Rule x library</h2>{table(["rule", *names, "total"], matrix_rows)}
 <h2>Rules with no findings ({len(silent)})</h2>{table(["rule"], [[r] for r in silent])}
