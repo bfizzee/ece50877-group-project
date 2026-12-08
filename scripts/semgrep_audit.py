@@ -8,6 +8,7 @@ Each subfolder (or loose file) directly inside --libs is treated as one library.
 """
 import argparse
 import csv
+import fnmatch
 import html
 import json
 import os
@@ -36,6 +37,8 @@ def parse_args():
     p.add_argument("--timeout", type=int, default=1800, help="seconds per library")
     p.add_argument("--rule-timeout", type=int, default=30,
                    help="seconds one rule may spend on one file (Semgrep's default is 5)")
+    p.add_argument("--skip", action="append", default=[],
+                   help="library name or wildcard to leave out entirely, repeatable")
     p.add_argument("--exclude", action="append", default=[],
                    help="glob to skip, repeatable (nothing is skipped by default)")
     return p.parse_args()
@@ -225,6 +228,9 @@ def main():
         if p.name.startswith(".") or p.resolve() == out:
             continue
         name = p.name
+        if any(fnmatch.fnmatch(name.lower(), pat.rstrip("/\\").lower()) for pat in args.skip):
+            print(f"skipping {name}")
+            continue
         libs.append((name, p))
         if p.is_file() and p.name.lower().endswith(ARCHIVES):
             print(f"warning: {name} is an archive; extract it first or its code is not scanned")
