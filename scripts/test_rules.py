@@ -50,12 +50,17 @@ def ratio(top, bottom):
     return f"{top / bottom:.2f}" if bottom else "n/a"
 
 
+def percentage(top, bottom):
+    return f"{100 * top / bottom:.0f}\\%" if bottom else "n/a"
+
+
 def main():
     default = Path(__file__).resolve().parent.parent / "rules"
     rules_dir = Path(sys.argv[1]) if len(sys.argv) > 1 else default
     tested = 0
     all_correct = True
     totals = [0, 0, 0, 0]  # TP, FN, FP, TN
+    rule_totals = {}
 
     for rule_file in sorted(rules_dir.rglob("*.yaml")):
         tests = [p for p in rule_file.parent.glob(rule_file.stem + ".*") if p.suffix in EXTENSIONS]
@@ -74,6 +79,11 @@ def main():
             tn = len(safe - found)
             fp = len(fp_lines)
             totals = [a + b for a, b in zip(totals, (tp, fn, fp, tn))]
+            rule_name = rule_file.stem.split("-cve-")[0].replace("-", " ")
+            counts = rule_totals.setdefault(rule_name, [0, 0, 0, 0])
+            rule_totals[rule_name] = [
+                total + count for total, count in zip(counts, (tp, fn, fp, tn))
+            ]
 
             print(f"\n== {rule_file.name} against {test_file.name}")
             print(f"TP {tp}   FN {fn}   FP {fp}   TN {tn}")
@@ -95,6 +105,29 @@ def main():
     print(f"Precision           : {ratio(tp, tp + fp)}")
     print(f"Recall              : {ratio(tp, tp + fn)}")
     print(f"False-positive rate : {ratio(fp, fp + tn)}")
+    print("\n\\begin{table}")
+    print("    \\centering")
+    print("    \\begin{tabular}{|c|c|c|c|}")
+    print("        \\hline")
+    print("        Rule & Precision & Recall & False-Positive\\\\")
+    print("        \\hline")
+    for rule_name, (rule_tp, rule_fn, rule_fp, rule_tn) in sorted(rule_totals.items()):
+        print(
+            f"        {rule_name} & "
+            f"{percentage(rule_tp, rule_tp + rule_fp)} & "
+            f"{percentage(rule_tp, rule_tp + rule_fn)} & "
+            f"{percentage(rule_fp, rule_fp + rule_tn)}\\\\"
+        )
+    print("        \\hline")
+    print(
+        f"        total & {percentage(tp, tp + fp)} & "
+        f"{percentage(tp, tp + fn)} & {percentage(fp, fp + tn)}\\\\"
+    )
+    print("        \\hline")
+    print("    \\end{tabular}")
+    print("    \\caption{Semgrep Rule Precision}")
+    print("    \\label{tab:rule-precision}")
+    print("\\end{table}")
     sys.exit(0 if all_correct else 1)
 
 
