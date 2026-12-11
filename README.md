@@ -4,7 +4,7 @@ Branden Fitzwater
 Ernesto De La Trinidad  
 Zachary Her
 
-# NIST SP 800-22 Cryptographic Library RNG Evaluator
+# NIST SP 800-22 Test Suite
 
 **I would not recommend running this on your own computer without thoroughly understanding what each script does. There are helper scripts designed to download the NIST SP 800-22 test suite and tested libraries for our purposes, there is an inherent amount of risk involved with scripts automating downloads of content online. This program also assumes execution on a Windows computer utilizing the Windows Subsystem for Linux (WSL) with Ubuntu as the WSL operating system to execute the program itself.**
 
